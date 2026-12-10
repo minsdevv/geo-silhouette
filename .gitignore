@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+cache/
+output/
+*.npz
+*.geojson
+*.mp4
+*.m4a
+*.aac
+*.jpg
+*.png

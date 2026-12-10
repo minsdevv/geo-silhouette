@@ -1,0 +1,11 @@
+opencv-python-headless
+numpy
+scipy
+rasterio
+geopandas
+shapely
+matplotlib
+pillow
+requests
+pystac-client
+planetary-computer
