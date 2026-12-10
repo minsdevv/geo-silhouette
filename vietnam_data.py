@@ -133,7 +133,7 @@ def load_country_provinces(iso3="VNM"):
     else:
         col = "NAME_1" if "NAME_1" in gdf.columns else gdf.columns[0]
         gdf["province34"] = gdf[col].astype(str).map(
-            lambda s: re.sub(r"(?<=[a-zà-ỹ])(?=[A-ZÀ-Ỹ])", " ", s)
+            lambda s: re.sub(r"([a-z])del ", r"\1 del ", re.sub(r"(?<=[a-zà-ỹ])(?=[A-ZÀ-Ỹ])", " ", s))
         )
     return gdf
 

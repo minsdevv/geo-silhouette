@@ -181,6 +181,13 @@ class VietnamTileBank:
                     tb = tile_to_lonlat_bounds(tx, ty, z)
                     if tb[2] <= lon0 or tb[0] >= lon1 or tb[3] <= lat0 or tb[1] >= lat1:
                         continue
+                    if z >= 12:
+                        _c0 = max(0, int((tb[0] - lon0) / (lon1 - lon0) * land.shape[1]))
+                        _c1 = min(land.shape[1], int((tb[2] - lon0) / (lon1 - lon0) * land.shape[1]) + 1)
+                        _r0 = max(0, int((lat1 - tb[3]) / (lat1 - lat0) * land.shape[0]))
+                        _r1 = min(land.shape[0], int((lat1 - tb[1]) / (lat1 - lat0) * land.shape[0]) + 1)
+                        if _r1 <= _r0 or _c1 <= _c0 or not land[_r0:_r1, _c0:_c1].any():
+                            continue
                     f_patch = _sample_mercator_mask(foreign, bbox, tb, size=32 if z >= 13 else 48)
                     if f_patch.mean() > 0.002:
                         continue

@@ -6,9 +6,13 @@ Powered by **ESA WorldCover 10m**, **Esri World Imagery**, **GADM boundaries**, 
 
 ## Examples
 
-| Japan (`JPN` — 99.6% Match) | Vietnam (`VNM` — 99.2% Match) |
+| Japan (`JPN` — 99.6% Match) | Vietnam (`VNM` — 99.2% Match) | Philippines (`PHL` — 99.4% Match) |
+| :---: | :---: | :---: |
+| ![Japan example](examples/preview_jpn.png) | ![Vietnam example](examples/preview_vnm.png) | ![Philippines example](examples/preview_phl.png) |
+
+| Italy (`ITA` — 99.5% Match) | South Korea (`KOR` — 99.3% Match) |
 | :---: | :---: |
-| ![Japan example](examples/preview_jpn.png) | ![Vietnam example](examples/preview_vnm.png) |
+| ![Italy example](examples/preview_ita.png) | ![South Korea example](examples/preview_kor.png) |
 
 Watch a 10-second rendered clip with audio: [examples/example_jpn.mp4](examples/example_jpn.mp4)
 
