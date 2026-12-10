@@ -1,12 +1,12 @@
 """
 renderer.py
-Compose the 1080x1920 'Bad Apple but in Vietnam' frame (TikTok / Shorts layout):
+Compose a 1080x1920 vertical (9:16) Geo-Silhouette frame:
 
-  left  : real satellite imagery (single matched region OR adaptive 2x2 / 4x4
-          independent Vietnam tiles), each tile labeled with its 34-system province
-  right : ORIGINAL | SATELLITE • miss (orange highlight on mismatched pixels),
-          Vietnam mini-map with red markers for matched locations, province header,
-          and 6 stat cards (MATCH, MEAN ALTITUDE, KM TRAVELLED, FRAME, PLACES, PROVINCES)
+  left  : real satellite imagery (single matched region OR adaptive Quadtree
+          independent tiles), each tile labeled with its administrative region
+  right : ORIGINAL | SATELLITE * miss (orange highlight on mismatched pixels),
+          country mini-map with red markers for matched locations, region header,
+          and 6 stat cards (MATCH, MEAN ALTITUDE, KM TRAVELLED, FRAME, PLACES, REGIONS)
 """
 
 import os

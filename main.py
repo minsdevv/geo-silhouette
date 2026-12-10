@@ -1,18 +1,18 @@
 """
 main.py
 Geo-Silhouette: render one frame (or a full MP4 clip with audio) of any
-black-and-white video using real Vietnam satellite imagery.
+black-and-white or color video using real satellite imagery from any country.
 
 Modes:
-  --mode grid   (default) Adaptive 2x2 / 4x4 independent Vietnam tile matching
-                via pre-indexed ESA WorldCover Tile Bank + cloudless Esri World
-                Imagery (~95-99% MATCH, <50ms matching/frame, exact example.mp4 style).
+  --mode grid   (default) Adaptive Quadtree (2x2 -> 4x4 -> 8x8) independent tile
+                matching via pre-indexed ESA WorldCover Tile Bank + cloudless
+                Esri World Imagery (~96-99.6% MATCH).
   --mode single Single-region multi-scale FFT + Sentinel-2 L2A + Copernicus DEM.
 
 Examples:
-  python main.py --video ../Videos/example.mp4 --frame 120
-  python main.py --video ../Videos/example.mp4 --frame 90 --num-frames 90
-  python main.py --video bad_apple.mp4 --frame 120 --crop-mode full --invert no
+  python main.py --video input.mp4 --frame 120
+  python main.py --video input.mp4 --country JPN --frame 0 --num-frames 150
+  python main.py --video color.mp4 --country VNM --binarize edge --num-frames 150
 """
 
 import argparse
@@ -32,10 +32,9 @@ from tile_bank import VietnamTileBank, compose_tile_grid_rgb
 from vietnam_data import fetch_mean_altitude, fetch_sentinel2_rgb
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_VIDEO = os.path.join(os.path.dirname(BASE_DIR), "Videos", "bad_apple_original.mp4")
 SIL_SIZE = (512, 384)  # (w, h), 4:3
 
-# ORIGINAL thumbnail inside the 576x1024 reference video (example.mp4), as fractions.
+# Optional thumbnail crop for split-layout reference videos (x0, y0, x1, y1 fractions).
 REFERENCE_BOX = (432 / 576, 358 / 1024, 496 / 576, 404 / 1024)
 
 
@@ -233,7 +232,7 @@ def run_grid_mode(args, T):
         out_png = (
             os.path.join(frames_dir, f"frame_{i:05d}.png")
             if args.num_frames > 1
-            else (args.output or os.path.join(args.out_dir, "badapple_vietnam_frame.png"))
+            else (args.output or os.path.join(args.out_dir, "frame.png"))
         )
         render_tile_grid_frame(out_png, panel, sil, res, stats, fidx, title=args.title, country=country)
         last_res = res
@@ -246,7 +245,7 @@ def run_grid_mode(args, T):
     cap.release()
 
     if args.num_frames > 1:
-        out_mp4 = args.output or os.path.join(args.out_dir, "badapple_vietnam.mp4")
+        out_mp4 = args.output or os.path.join(args.out_dir, "output.mp4")
         with T("mux video + audio"):
             mux_frames_with_audio(
                 os.path.join(frames_dir, "frame_%05d.png"),
@@ -260,20 +259,20 @@ def run_grid_mode(args, T):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description="Geo-Silhouette frame/video generator (Vietnam)")
-    p.add_argument("--video", default=DEFAULT_VIDEO)
-    p.add_argument("--frame", type=int, default=120)
-    p.add_argument("--num-frames", type=int, default=1, help=">1 renders an MP4 clip with audio")
+    p = argparse.ArgumentParser(description="Geo-Silhouette: satellite map video renderer")
+    p.add_argument("--video", required=True, help="Path to input video (.mp4)")
+    p.add_argument("--frame", type=int, default=0, help="Start frame index")
+    p.add_argument("--num-frames", type=int, default=1, help="Number of frames (>1 renders an MP4 with audio)")
     p.add_argument("--mode", choices=["grid", "single"], default="grid",
-                   help="'grid' = adaptive 2x2/4x4 (95-99%% match); 'single' = 1-region Sentinel-2")
+                   help="'grid' = adaptive Quadtree (96-99%% match); 'single' = 1-region Sentinel-2")
     p.add_argument("--grid-size", type=int, choices=[2, 4, 8], default=None, help="Force uniform 2x2/4x4/8x8 (default: adaptive Quadtree)")
     p.add_argument("--max-depth", type=int, choices=[1, 2, 3], default=3, help="Quadtree max depth (1=2x2, 2=4x4, 3=8x8)")
     p.add_argument("--edge-weight", type=float, default=3.0, help="Extra weight on silhouette boundary pixels (0=plain accuracy)")
     p.add_argument("--country", default="VNM", help="ISO-3 country code (e.g. VNM, JPN, KOR, THA, IDN, ITA, GBR, FRA, USA)")
     p.add_argument("--binarize", choices=["otsu", "adaptive", "edge", "bg_diff"], default="otsu",
                    help="Binarization method: otsu (B/W), adaptive/edge/bg_diff (color videos)")
-    p.add_argument("--crop-mode", choices=["reference_box", "full"], default="full",
-                   help="'full' for original Bad Apple or any plain B/W/color video; 'reference_box' for example.mp4")
+    p.add_argument("--crop-mode", choices=["full", "reference_box"], default="full",
+                   help="'full' for standard videos; 'reference_box' for split-layout reference clips")
     p.add_argument("--invert", choices=["no", "yes", "auto"], default="no")
     p.add_argument("--no-audio", action="store_true", help="skip audio extraction")
     p.add_argument("--max-cloud", type=float, default=10.0)
@@ -292,8 +291,8 @@ def main(argv=None):
         print(f"Done in {time.perf_counter() - t_all:.2f}s")
         return res
 
-    # ---- Legacy single-region Sentinel-2 L2A mode ----
-    out_png = args.output or os.path.join(args.out_dir, "badapple_vietnam_frame.png")
+    # ---- Single-region Sentinel-2 L2A mode ----
+    out_png = args.output or os.path.join(args.out_dir, "frame.png")
     with T("extract silhouette"):
         sil = frame_to_silhouette(read_frame(args.video, args.frame), args.crop_mode,
                                   "auto" if args.invert == "no" else args.invert)

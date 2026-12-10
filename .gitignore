@@ -11,3 +11,6 @@ output/
 *.aac
 *.jpg
 *.png
+!examples/
+!examples/*.mp4
+!examples/*.png

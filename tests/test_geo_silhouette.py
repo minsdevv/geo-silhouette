@@ -10,7 +10,9 @@ Covers:
   - main: frame reading, silhouette extraction (full & reference_box, auto polarity)
 """
 
+import ast
 import datetime as dt
+import json
 import os
 import subprocess
 import sys
@@ -28,6 +30,7 @@ if PROJECT_DIR not in sys.path:
     sys.path.insert(0, PROJECT_DIR)
 
 import audio_video
+import build_notebook
 import journey
 import main as app_main
 import matcher
@@ -263,9 +266,32 @@ class TestRendererAndMain(unittest.TestCase):
         self.assertEqual(sil_bg[192, 256], 1)
 
     def test_read_frame_out_of_range(self):
-        if os.path.exists(app_main.DEFAULT_VIDEO):
+        with tempfile.TemporaryDirectory() as td:
+            mp4 = os.path.join(td, "tiny.mp4")
+            subprocess.run(
+                ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=0.2",
+                 "-c:v", "libx264", "-pix_fmt", "yuv420p", mp4],
+                check=True,
+            )
             with self.assertRaises(ValueError):
-                app_main.read_frame(app_main.DEFAULT_VIDEO, 999999)
+                app_main.read_frame(mp4, 9999)
+
+    def test_build_notebook_generates_valid_ipynb(self):
+        with tempfile.TemporaryDirectory() as td:
+            out_nb = os.path.join(td, "test_jpn.ipynb")
+            build_notebook.write_kaggle_notebook(out_nb, country="JPN", binarize="edge", num_frames=60)
+            with open(out_nb, encoding="utf-8") as f:
+                nb = json.load(f)
+            self.assertEqual(nb["nbformat"], 4)
+            self.assertGreaterEqual(len(nb["cells"]), 7)
+            for cell in nb["cells"]:
+                if cell["cell_type"] == "code":
+                    code = "".join(l for l in cell["source"] if not l.lstrip().startswith("!"))
+                    ast.parse(code)
+            cfg = "".join(nb["cells"][2]["source"])
+            self.assertIn("COUNTRY = 'JPN'", cfg)
+            self.assertIn("BINARIZE_MODE = 'edge'", cfg)
+            self.assertIn("NUM_FRAMES = 60", cfg)
 
     def test_render_final_frame_dimensions_and_content(self):
         sil = np.zeros((384, 512), dtype=np.uint8)
