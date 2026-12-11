@@ -137,7 +137,7 @@ class VietnamTileBank:
         os.makedirs(CACHE_DIR, exist_ok=True)
         suffix = f"_{self.country}" if self.country != "VNM" else ""
         cache_file = os.path.join(
-            CACHE_DIR, f"tile_bank_v5{suffix}_z{'_'.join(map(str, self.zoom_levels))}_a{self.n_angles}.npz"
+            CACHE_DIR, f"tile_bank_v6{suffix}_z{'_'.join(map(str, self.zoom_levels))}_a{self.n_angles}.npz"
         )
         land, foreign, _, bbox = build_coarse_country_mask(self.country)
         self.land_grid, self.bbox = land, bbox
@@ -146,6 +146,7 @@ class VietnamTileBank:
             self.descriptors = d["descriptors"].astype(np.float32)
             self.desc_bits = (self.descriptors.reshape(-1, DESC_H, DESC_W) > 0).astype(np.uint8)
             self.meta = d["meta"].tolist()
+            self._index_pure_tiles()
             return
 
         gdf = load_country_provinces(self.country)
@@ -165,8 +166,8 @@ class VietnamTileBank:
 
         descs = []
         meta = []
-        pure_land_added = 0
-        pure_water_added = 0
+        pure_land_by_prov = {}
+        pure_water_cands = []
 
         lon0, lat0, lon1, lat1 = bbox
         angles_fine = [i * (360.0 / self.n_angles) for i in range(self.n_angles)]
@@ -202,21 +203,19 @@ class VietnamTileBank:
                             if self.country == "VNM"
                             else ((tx + ty) % 3 == 0)
                         )
-                        if z == 11 and pure_water_added < 16 and is_clean_sea:
-                            pure_water_added += 1
-                            descs.append(np.full(DESC_H * DESC_W, -1.0, dtype=np.float32))
-                            meta.append({"z": z, "x": tx, "y": ty, "rot": 0.0, "lat": clat, "lon": clon,
-                                         "province": self.sea_label, "alt": 0.0})
+                        if z == 11 and is_clean_sea:
+                            pure_water_cands.append((z, tx, ty, clat, clon))
                         continue
 
                     if l_frac > 0.985:
-                        if z == 11 and pure_land_added < 40 and (tx * 7 + ty * 13) % 11 == 0:
+                        if z in (11, 12):
                             prov = lookup_province(clon, clat)
                             if prov != self.sea_label:
-                                pure_land_added += 1
-                                descs.append(np.full(DESC_H * DESC_W, 1.0, dtype=np.float32))
-                                meta.append({"z": z, "x": tx, "y": ty, "rot": 0.0, "lat": clat, "lon": clon,
-                                             "province": prov, "alt": 65.0})
+                                bucket = pure_land_by_prov.setdefault(prov, [])
+                                # Collect up to 2 tiles per province (prefer z=11; use z=12 if province had none at z=11)
+                                if (z == 11 and len(bucket) < 2) or (z == 12 and len(bucket) == 0):
+                                    if not bucket or abs(tx - bucket[0][1]) + abs(ty - bucket[0][2]) >= 2:
+                                        bucket.append((z, tx, ty, clat, clon))
                         continue
 
                     if z >= 13 and (l_frac < 0.06 or l_frac > 0.94):
@@ -232,11 +231,38 @@ class VietnamTileBank:
                         meta.append({"z": z, "x": tx, "y": ty, "rot": ang, "lat": clat, "lon": clon,
                                      "province": prov, "alt": 18.0 if prov != self.sea_label else 0.0})
 
+        # Add spatially spread pure-water tiles (up to 24 across the whole bounding box)
+        if pure_water_cands:
+            step_w = max(1, len(pure_water_cands) // 24)
+            for z, tx, ty, clat, clon in pure_water_cands[::step_w][:24]:
+                descs.append(np.full(DESC_H * DESC_W, -1.0, dtype=np.float32))
+                meta.append({"z": z, "x": tx, "y": ty, "rot": 0.0, "lat": clat, "lon": clon,
+                             "province": self.sea_label, "alt": 0.0})
+
+        # Interleave pure-land tiles round-robin across ALL provinces/regions!
+        provs_sorted = sorted(pure_land_by_prov.keys())
+        rng = np.random.default_rng(42)
+        if len(provs_sorted) > 1:
+            provs_sorted = [provs_sorted[i] for i in rng.permutation(len(provs_sorted))]
+        for slot in range(2):
+            for prov in provs_sorted:
+                if slot < len(pure_land_by_prov[prov]):
+                    z, tx, ty, clat, clon = pure_land_by_prov[prov][slot]
+                    descs.append(np.full(DESC_H * DESC_W, 1.0, dtype=np.float32))
+                    meta.append({"z": z, "x": tx, "y": ty, "rot": 0.0, "lat": clat, "lon": clon,
+                                 "province": prov, "alt": 65.0})
+
         self.descriptors = np.stack(descs, axis=0)
         self.desc_bits = (self.descriptors.reshape(-1, DESC_H, DESC_W) > 0).astype(np.uint8)
         self.meta = meta
+        self._index_pure_tiles()
         np.savez_compressed(cache_file, descriptors=self.descriptors.astype(np.int8), meta=np.array(meta, dtype=object))
-        print(f"Built TileBank ({self.country}): {len(meta):,} patches (cached to {cache_file})")
+        print(f"Built TileBank ({self.country}): {len(meta):,} patches, pure-land across {len(provs_sorted)} regions (cached to {cache_file})")
+
+    def _index_pure_tiles(self):
+        means = self.desc_bits.reshape(len(self.desc_bits), -1).mean(axis=1)
+        self.pure_land_idxs = np.where(means > 0.999)[0].tolist()
+        self.pure_water_idxs = np.where(means < 0.001)[0].tolist()
 
     def _match_cells(self, cells, edge_weight=3.0, diversify_flat=True):
         """
@@ -325,6 +351,7 @@ class VietnamTileBank:
         uniform_contour=True,
         prev_tiles=None,
         sticky_bonus=0.015,
+        scene_id=0,
     ):
         """
         Adaptive Quadtree matching (levels: 1 -> 2x2, 2 -> 4x4, 3 -> 8x8):
@@ -334,6 +361,8 @@ class VietnamTileBank:
             stay merged as large calm 2x2/4x4 tiles!
           * prev_tiles + sticky_bonus: temporal hysteresis prevents frame-to-frame
             tile flickering when a cell barely changed.
+          * scene_id: rotates diverse all-province flat-land & flat-water tiles on
+            scene cuts without introducing mid-scene flicker.
         """
         H, W = sil_bin.shape
         frontier = [(2, r, c) for r in range(2) for c in range(2)]
@@ -341,6 +370,8 @@ class VietnamTileBank:
         full_mask = np.zeros((H, W), dtype=np.uint8)
         max_g = 2 ** max_depth
         prev_map = {(t["grid_size"], t["row"], t["col"]): t["meta_idx"] for t in (prev_tiles or []) if "meta_idx" in t}
+        if not hasattr(self, "pure_land_idxs"):
+            self._index_pure_tiles()
 
         while frontier:
             # Split pure-boundary nodes directly when uniform_contour=True before running GEMM
@@ -357,23 +388,30 @@ class VietnamTileBank:
                         for dc in (0, 1):
                             next_frontier.append((G2, r * 2 + dr, c * 2 + dc))
                 else:
-                    leaf_nodes.append((G, r, c, y0, y1, x0, x1, is_flat))
+                    leaf_nodes.append((G, r, c, y0, y1, x0, x1, is_flat, lf))
                     leaf_cells.append(cell)
 
             if leaf_cells:
                 matched = self._match_cells(leaf_cells, edge_weight=edge_weight, diversify_flat=True)
-                for (G, r, c, y0, y1, x0, x1, is_flat), cell, (bi, p_acc, e_acc, w_sc) in zip(leaf_nodes, leaf_cells, matched):
-                    # Temporal hysteresis: keep previous tile if its score is within sticky_bonus
-                    prev_bi = prev_map.get((G, r, c))
-                    if prev_bi is not None and prev_bi != bi and sticky_bonus > 0:
-                        qv, ws, ed, sb = _edge_weighted_query(cell, edge_weight=edge_weight)
-                        prev_sc = float((qv @ self.descriptors[prev_bi] + ws) / (2.0 * ws))
-                        if prev_sc + sticky_bonus >= w_sc:
-                            bi = prev_bi
-                            pm = self.desc_bits[bi]
-                            p_acc = float((pm == sb).mean())
-                            e_acc = float((pm[ed] == sb[ed]).mean()) if ed.any() else 1.0
-                            w_sc = prev_sc
+                for (G, r, c, y0, y1, x0, x1, is_flat, lf), cell, (bi, p_acc, e_acc, w_sc) in zip(leaf_nodes, leaf_cells, matched):
+                    if lf > 0.995 and self.pure_land_idxs:
+                        bi = self.pure_land_idxs[(r * 7 + c * 13 + G * 3 + scene_id * 5) % len(self.pure_land_idxs)]
+                        p_acc, e_acc, w_sc = 1.0, 1.0, 1.0
+                    elif lf < 0.005 and self.pure_water_idxs:
+                        bi = self.pure_water_idxs[(r * 5 + c * 11 + G * 3 + scene_id * 3) % len(self.pure_water_idxs)]
+                        p_acc, e_acc, w_sc = 1.0, 1.0, 1.0
+                    else:
+                        # Temporal hysteresis on boundary tiles
+                        prev_bi = prev_map.get((G, r, c))
+                        if prev_bi is not None and prev_bi != bi and sticky_bonus > 0:
+                            qv, ws, ed, sb = _edge_weighted_query(cell, edge_weight=edge_weight)
+                            prev_sc = float((qv @ self.descriptors[prev_bi] + ws) / (2.0 * ws))
+                            if prev_sc + sticky_bonus >= w_sc:
+                                bi = prev_bi
+                                pm = self.desc_bits[bi]
+                                p_acc = float((pm == sb).mean())
+                                e_acc = float((pm[ed] == sb[ed]).mean()) if ed.any() else 1.0
+                                w_sc = prev_sc
 
                     needs_split = (
                         (not uniform_contour)
