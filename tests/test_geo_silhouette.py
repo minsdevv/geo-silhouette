@@ -296,7 +296,7 @@ class TestRendererAndMain(unittest.TestCase):
     def test_render_final_frame_dimensions_and_content(self):
         sil = np.zeros((384, 512), dtype=np.uint8)
         sil[40:340, 180:330] = 1
-        sat = np.full((552, 736, 3), (30, 80, 50), dtype=np.uint8)
+        sat = np.full((768, 1024, 3), (30, 80, 50), dtype=np.uint8)
         M = matcher.affine_hr_to_out(450, 450, 300, 225, 0.0, 512, 384)
         match = {
             "iou": 0.85,
@@ -317,11 +317,11 @@ class TestRendererAndMain(unittest.TestCase):
             im = Image.open(out_png)
             self.assertEqual(im.size, (1080, 1920))
             arr = np.array(im)
-            # Left satellite region is non-black
-            self.assertGreater(arr[660:1180, 40:740].mean(), 20.0)
-            # Right panel has red highlight pixels on the minimap
-            right_panel = arr[760:1040, 770:1050]
-            red_mask = (right_panel[:, :, 0] > 180) & (right_panel[:, :, 1] < 90)
+            # Full-width satellite viewport (Tier 2: y=360..1128, x=28..1052) is non-black
+            self.assertGreater(arr[380:1100, 40:1030].mean(), 20.0)
+            # Bottom-left minimap (Tier 3: y=1154..1490, x=42..398) has red highlight pixels
+            minimap_region = arr[1154:1490, 42:398]
+            red_mask = (minimap_region[:, :, 0] > 180) & (minimap_region[:, :, 1] < 90)
             self.assertGreater(red_mask.sum(), 20)
 
 
@@ -343,7 +343,7 @@ class TestTileBank(unittest.TestCase):
         sil = np.zeros((384, 512), dtype=np.uint8)
         sil[:, :120] = 1
         sil[:, 390:] = 1
-        sat = np.full((552, 736, 3), (25, 70, 50), dtype=np.uint8)
+        sat = np.full((768, 1024, 3), (25, 70, 50), dtype=np.uint8)
         tiles = [
             {"row": 0, "col": 0, "province": "Đắk Lắk", "lat": 13.0, "lon": 109.2, "alt": 20.0},
             {"row": 0, "col": 1, "province": "Cà Mau", "lat": 9.1, "lon": 105.1, "alt": 5.0},
@@ -357,6 +357,11 @@ class TestTileBank(unittest.TestCase):
             renderer.render_tile_grid_frame(out_png, sat, sil, grid_match, stats, frame_idx=120)
             with Image.open(out_png) as im:
                 self.assertEqual(im.size, (1080, 1920))
+                arr = np.array(im)
+                self.assertGreater(arr[380:1100, 40:1030].mean(), 20.0)
+                minimap_region = arr[1154:1490, 42:398]
+                red_mask = (minimap_region[:, :, 0] > 180) & (minimap_region[:, :, 1] < 90)
+                self.assertGreater(red_mask.sum(), 20)
 
     def test_edge_weighted_query_emphasizes_contours(self):
         cell = np.zeros((48, 64), dtype=np.uint8)

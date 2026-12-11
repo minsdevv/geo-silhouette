@@ -170,7 +170,7 @@ def load_vietnam_provinces():
 # --------------------------------------------------------------------------- #
 def _worldcover_items(bbox):
     catalog = get_stac_catalog()
-    items = catalog.search(collections=["esa-worldcover"], bbox=list(bbox), max_items=60).items()
+    items = catalog.search(collections=["esa-worldcover"], bbox=list(bbox), max_items=800).items()
     return [it for it in items if "2021_v200" in it.id]
 
 
@@ -217,7 +217,7 @@ def build_coarse_country_mask(iso3="VNM", ppd=None, force_rebuild=False):
     lon_min, lat_min, lon_max, lat_max = bbox
     if ppd is None:
         max_span = max(lon_max - lon_min, lat_max - lat_min)
-        ppd = COARSE_PPD if iso3 == "VNM" else int(np.clip(3600.0 / max(max_span, 1.0), 60, 240))
+        ppd = COARSE_PPD if iso3 == "VNM" else int(np.clip(3600.0 / max(max_span, 1.0), 32, 240))
 
     width = int(round((lon_max - lon_min) * ppd))
     height = int(round((lat_max - lat_min) * ppd))
