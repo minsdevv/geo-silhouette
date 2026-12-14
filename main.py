@@ -19,6 +19,7 @@ import argparse
 import math
 import os
 import time
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 import cv2
@@ -176,32 +177,41 @@ def satellite_panel(match, max_cloud, subregion=None):
 
 def run_grid_mode(args, T):
     """High-accuracy adaptive Quadtree / grid mode for ANY country & B/W or color video."""
+    cap = cv2.VideoCapture(args.video)
+    try:
+        if not cap.isOpened():
+            raise ValueError("Cannot open video")
+        count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        if count and args.frame + args.num_frames > count:
+            raise ValueError(f"Requested clip exceeds {count} frames")
+        with tempfile.TemporaryDirectory(dir=args.out_dir) as work:
+            result = _render_grid(args, T, cap, work)
+            os.replace(os.path.join(work, "journey.json"), os.path.join(args.out_dir, "journey.json"))
+            return result
+    finally:
+        cap.release()
+
+
+def _render_grid(args, T, cap, frames_dir):
     country = args.country.upper()
     with T(f"load TileBank ({country})"):
         bank = VietnamTileBank(country=country)
-        print(f"   Loaded {len(bank.meta):,} {country} coastal/river/land/sea patches")
 
-    audio_path = os.path.join(args.out_dir, "source_audio.m4a")
-    if not args.no_audio and not os.path.exists(audio_path):
-        with T("extract audio"):
-            extract_audio_from_video(args.video, audio_path)
+    audio_path = None
+    if args.num_frames > 1 and not args.no_audio:
+        path = os.path.join(frames_dir, "source_audio.m4a")
+        if extract_audio_from_video(args.video, path):
+            audio_path = path
 
-    cap = cv2.VideoCapture(args.video)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
     cap.set(cv2.CAP_PROP_POS_FRAMES, args.frame)
-
-    journey_path = os.path.join(args.out_dir, "journey.json")
-    frames_dir = os.path.join(args.out_dir, "frames")
-    if args.num_frames > 1:
-        os.makedirs(frames_dir, exist_ok=True)
-
-    last_res = None
+    journey_path = os.path.join(frames_dir, "journey.json")
     prev_tiles = None
     sea_set = {"East Sea", "Ocean"}
     for i in range(args.num_frames):
         ok, frame = cap.read()
         if not ok:
-            break
+            raise RuntimeError(f"Failed to read frame {args.frame+i}")
         fidx = args.frame + i
         sil = frame_to_silhouette(frame, args.crop_mode, args.invert, binarize=args.binarize)
         if i == 0:
@@ -236,13 +246,14 @@ def run_grid_mode(args, T):
         )
         render_tile_grid_frame(out_png, panel, sil, res, stats, fidx, title=args.title, country=country)
         last_res = res
+        if args.progress:
+            args.progress(i + 1, args.num_frames)
 
         if args.num_frames == 1 or (i + 1) % 10 == 0 or i == args.num_frames - 1:
             tag = f"Quadtree({len(res['tiles'])} tiles, max {res['grid_size']}x{res['grid_size']})" if res.get("is_quadtree") else f"{res['grid_size']}x{res['grid_size']}"
             print(f"   Frame {fidx}: {tag} | "
                   f"MATCH={res['accuracy']*100:.2f}% | IoU={res['iou']*100:.2f}% | "
                   f"provinces={len(provs)} ({', '.join(provs[:4])})")
-    cap.release()
 
     if args.num_frames > 1:
         out_mp4 = args.output or os.path.join(args.out_dir, "output.mp4")
@@ -258,7 +269,7 @@ def run_grid_mode(args, T):
     return last_res
 
 
-def main(argv=None):
+def main(argv=None, progress=None):
     p = argparse.ArgumentParser(description="Geo-Silhouette: satellite map video renderer")
     p.add_argument("--video", required=True, help="Path to input video (.mp4)")
     p.add_argument("--frame", type=int, default=0, help="Start frame index")
@@ -281,6 +292,11 @@ def main(argv=None):
     p.add_argument("--out-dir", default=os.path.join(BASE_DIR, "output"))
     p.add_argument("--output", default=None)
     args = p.parse_args(argv)
+    args.progress = progress
+    if args.frame < 0 or args.num_frames < 1:
+        p.error("Frame must be non-negative and num-frames must be positive")
+    if args.mode == "single" and (args.country.upper() != "VNM" or args.num_frames != 1):
+        p.error("Single mode supports one VNM frame only")
 
     os.makedirs(args.out_dir, exist_ok=True)
     T = Timer()
@@ -295,14 +311,8 @@ def main(argv=None):
     out_png = args.output or os.path.join(args.out_dir, "frame.png")
     with T("extract silhouette"):
         sil = frame_to_silhouette(read_frame(args.video, args.frame), args.crop_mode,
-                                  "auto" if args.invert == "no" else args.invert)
+                                  args.invert, binarize=args.binarize)
         cv2.imwrite(os.path.join(args.out_dir, "silhouette.png"), sil * 255)
-
-    if not args.no_audio:
-        with T("extract audio"):
-            audio_path = os.path.join(args.out_dir, "source_audio.m4a")
-            if not os.path.exists(audio_path):
-                extract_audio_from_video(args.video, audio_path)
 
     with T("match silhouette"):
         match = find_best_vietnam_match(sil, top_k=args.top_k)

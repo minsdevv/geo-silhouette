@@ -13,6 +13,7 @@ High-detail pre-indexed Vietnam Tile Bank with:
 
 import math
 import os
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 
@@ -472,17 +473,22 @@ def fetch_esri_tile(z, x, y):
     """Fetch and cache a single 256x256 RGB Esri World Imagery tile."""
     os.makedirs(TILE_CACHE_DIR, exist_ok=True)
     path = os.path.join(TILE_CACHE_DIR, f"{z}_{x}_{y}.jpg")
-    if os.path.exists(path):
+    try:
         with Image.open(path) as im:
             return np.array(im.convert("RGB"))
+    except OSError:
+        pass  # Missing or incomplete cache entry.
 
     url = ESRI_URL.format(z=z, x=x, y=y)
     r = _SESSION.get(url, timeout=15)
     r.raise_for_status()
-    with open(path, "wb") as f:
-        f.write(r.content)
     with Image.open(BytesIO(r.content)) as im:
-        return np.array(im.convert("RGB"))
+        rgb = np.array(im.convert("RGB"))
+    # Other workers may be reading the same tile.
+    with tempfile.NamedTemporaryFile(dir=TILE_CACHE_DIR, delete=False) as tmp:
+        tmp.write(r.content)
+    os.replace(tmp.name, path)
+    return rgb
 
 
 def _harmonize_tile_contrast(rgb, land_mask):

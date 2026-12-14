@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geo Silhouette · Xưởng video</title>
+<link rel="stylesheet" href="/static/style.css">
+<header><nav><svg width="35" height="35" viewBox="0 0 36 36" fill="none"><rect width="36" height="36" rx="11" fill="#126653"/><path d="M5 19 18 26 31 19M5 24 18 31 31 24M5 14 18 6 31 14 18 21Z" stroke="#bdfcaa" stroke-width="2" stroke-linejoin="round"/></svg>Geo Silhouette <small data-text="local">Chạy trên máy của bạn</small><select id="language" aria-label="Language"></select></nav></header>
+<main>
+<h1 data-text="heading">Tạo video từ ảnh vệ tinh</h1>
+<p data-text="description">Ghép các mảnh địa hình thật theo đường nét chuyển động trong video của bạn.</p>
+<section>
+<form>
+<fieldset>
+<label class="drop" id="drop">
+<input type="file" name="video" accept="video/mp4,.mp4" required>
+<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-5 5 5-5 5 5M4 14v5q0 2 2 2h12q2 0 2-2v-5"/></svg>
+<strong id="filename" data-text="drop">Chọn hoặc kéo video vào đây</strong>
+<span id="info" data-text="limit">MP4 · Tối đa 500 MB</span>
+</label>
+<div class="pair">
+<label><span class="label" data-text="country"></span><select name="country"><option value="VNM">🇻🇳 Việt Nam</option><option value="JPN">🇯🇵 Nhật Bản</option><option value="KOR">🇰🇷 Hàn Quốc</option><option value="ITA">🇮🇹 Ý</option><option value="PHL">🇵🇭 Philippines</option></select></label>
+<label><span class="label" data-text="type"></span><select name="mode"><option value="otsu" data-text="otsu">Đen trắng</option><option value="bg_diff" data-text="bg_diff">Màu, nền trơn</option><option value="edge" data-text="edge">Màu, nhiều chi tiết</option><option value="adaptive" data-text="adaptive">Ánh sáng không đều</option></select></label>
+</div>
+<label><span class="label" data-text="title"></span><input name="title" maxlength="32" placeholder="Ví dụ, Dọc miền Việt Nam"></label>
+<div class="pair">
+<label><span class="label" data-text="start"></span><input type="number" name="start" min="0" step="any" value="0" required></label>
+<label><span class="label" data-text="length"></span><input type="number" name="length" min="0.1" max="30" step="any" value="5" required></label>
+</div>
+<label class="sound"><input type="checkbox" name="sound" checked> <span class="label" data-text="sound"></span></label>
+<div class="actions"><button value="image" data-text="image">Xem thử 1 ảnh</button><button value="clip" data-text="clip">Tạo video &nbsp; →</button></div>
+</fieldset>
+<div role="status" id="status" data-text="hint">Lần đầu tải bản đồ có thể mất vài phút. Cần kết nối Internet.</div>
+<progress max="100" hidden></progress>
+</form>
+<article>
+<div class="bar"><b id="caption" data-text="sample">Video mẫu · Nhật Bản</b><span>9 : 16</span></div>
+<div class="screen"><video src="/sample" poster="/poster" playsinline controls preload="metadata"></video><img alt="Ảnh ghép địa hình" hidden></div>
+<a hidden download>Tải xuống</a>
+</article>
+</section>
+</main>
+<script src="/static/messages.js"></script>
+<script src="/static/app.js"></script>
+</html>

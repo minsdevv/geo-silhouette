@@ -23,6 +23,14 @@ Watch a 10-second rendered clip with audio: [examples/example_jpn.mp4](examples/
 3. **Match with Edge-Weighted Quadtree (`2x2 → 4x4 → 8x8`)**: flat ocean/land stays as large clean tiles while silhouette boundaries subdivide uniformly to `8x8` for sharp, recognizable shapes. Temporal smoothing prevents flickering between frames.
 4. **Render & Mux**: composes a 1080×1920 vertical frame (satellite tiles + region labels + mini-map + stats) and merges back the original audio track with `ffmpeg`.
 
+## Windows
+
+1. Install 64-bit Python 3.12 and FFmpeg. Add the folder containing both `ffmpeg.exe` and `ffprobe.exe` to PATH.
+2. Extract the project to a writable folder and double-click `Geo-Silhouette.bat`. The first run creates a virtual environment and installs dependencies.
+3. Keep the console open while using [Geo Silhouette](http://127.0.0.1:7860). Download your result before closing it.
+
+The interface follows your browser language and falls back to English. Use the menu at the top right to switch between English, Vietnamese, Spanish, Japanese, Korean and Simplified Chinese. Your browser remembers the selection. Text embedded in exported videos is unchanged.
+
 ## Quick Start (Local Linux / macOS)
 
 Requires **Python 3.10+** and **ffmpeg**.
@@ -35,6 +43,17 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```
+
+### Giao diện web đa ngôn ngữ
+
+Sau khi cài các thư viện ở trên và FFmpeg, mở `Geo-Silhouette.command` trên macOS hoặc chạy `python web.py` trong môi trường ảo. Trình duyệt sẽ mở [Geo Silhouette](http://127.0.0.1:7860).
+
+1. Chọn MP4 tối đa 500 MB, địa hình và loại video.
+2. Nhập thời điểm bắt đầu và chọn **Xem thử 1 ảnh**.
+3. Chọn độ dài tối đa 30 giây, điều chỉnh âm thanh và bấm **Tạo video**. Nếu video kết thúc sớm hơn, ứng dụng sẽ lấy đến cuối video.
+4. Tải kết quả trước khi đóng ứng dụng. Dùng Ctrl+C trong cửa sổ lệnh để dừng.
+
+Video được xử lý trên máy. Cần Internet để lấy dữ liệu bản đồ và ảnh vệ tinh. Mỗi lần xử lý một tác vụ. Giao diện hỗ trợ Việt Nam, Nhật Bản, Hàn Quốc, Ý và Philippines. Dùng CLI cho các đoạn dài hơn. Chế độ CLI `single` chỉ hỗ trợ một ảnh tại Việt Nam.
 
 ### Render a single frame
 
