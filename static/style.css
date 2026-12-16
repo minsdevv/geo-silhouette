@@ -42,3 +42,5 @@ a:hover{color:white}
 small:before{content:"●  "}
 .label{color:inherit;font:inherit}
 @media(max-width:760px){#language{margin-left:auto}nav{font-size:16px;gap:6px}}
+#cache-controls{margin-top:18px;padding-top:16px;border-top:1px solid #dde5df}
+#cache-controls[hidden]{display:none}

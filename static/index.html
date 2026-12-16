@@ -27,7 +27,12 @@
 <label><span class="label" data-text="length"></span><input type="number" name="length" min="0.1" max="30" step="any" value="5" required></label>
 </div>
 <label class="sound"><input type="checkbox" name="sound" checked> <span class="label" data-text="sound"></span></label>
+<label class="sound"><input type="checkbox" name="keep_frames"> <span class="label" data-text="keepFrames"></span></label>
 <div class="actions"><button value="image" data-text="image">Xem thử 1 ảnh</button><button value="clip" data-text="clip">Tạo video &nbsp; →</button></div>
+</fieldset>
+<fieldset id="cache-controls" hidden>
+<label><span class="label" data-text="savedFrames"></span><select id="frame-cache"></select></label>
+<div class="actions"><button type="button" id="export-cache" data-text="exportCache"></button></div>
 </fieldset>
 <div role="status" id="status" data-text="hint">Lần đầu tải bản đồ có thể mất vài phút. Cần kết nối Internet.</div>
 <progress max="100" hidden></progress>

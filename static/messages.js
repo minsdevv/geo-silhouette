@@ -1,5 +1,11 @@
 const messages = {
   "vi": {
+    "keepFrames": "Lưu khung hình để xuất lại (tốn dung lượng)",
+    "savedFrames": "Khung hình đã lưu",
+    "exportCache": "Xuất lại MP4",
+    "frameUnit": "khung",
+    "encoding": "Đang xuất MP4 từ khung hình đã lưu…",
+    "cacheFailed": "Không thể xuất lại. Kiểm tra thư mục khung hình, FFmpeg và dung lượng.",
     "name": "Tiếng Việt",
     "local": "Chạy trên máy của bạn",
     "heading": "Tạo video từ ảnh vệ tinh",
@@ -40,6 +46,12 @@ const messages = {
     "short": "Đoạn quá ngắn. Hãy chọn thời điểm sớm hơn."
   },
   "en": {
+    "keepFrames": "Keep rendered frames for re-export (uses disk space)",
+    "savedFrames": "Saved frames",
+    "exportCache": "Re-export MP4",
+    "frameUnit": "frames",
+    "encoding": "Encoding saved frames…",
+    "cacheFailed": "Could not export. Check the frames folder, FFmpeg and free disk space.",
     "name": "English",
     "local": "Runs on your device",
     "heading": "Create videos from satellite imagery",

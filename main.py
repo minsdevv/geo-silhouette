@@ -18,6 +18,7 @@ Examples:
 import argparse
 import math
 import os
+import shutil
 import time
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -26,6 +27,7 @@ import cv2
 import numpy as np
 
 from audio_video import extract_audio_from_video, mux_frames_with_audio
+from frame_cache import encode_cache, save_manifest
 from journey import update_journey
 from matcher import find_best_vietnam_match
 from renderer import LEFT_H, LEFT_W, render_final_frame, render_tile_grid_frame
@@ -184,9 +186,31 @@ def run_grid_mode(args, T):
         count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
         if count and args.frame + args.num_frames > count:
             raise ValueError(f"Requested clip exceeds {count} frames")
-        with tempfile.TemporaryDirectory(dir=args.out_dir) as work:
-            result = _render_grid(args, T, cap, work)
-            os.replace(os.path.join(work, "journey.json"), os.path.join(args.out_dir, "journey.json"))
+        cache = os.path.abspath(args.frame_cache) if args.frame_cache else None
+        parent = os.path.dirname(cache) if cache else args.out_dir
+        if cache:
+            os.makedirs(parent, exist_ok=True)
+            if os.path.lexists(cache):
+                raise ValueError(f"Frame cache already exists: {cache}")
+        with tempfile.TemporaryDirectory(dir=parent) as work:
+            result, fps, audio = _render_grid(args, T, cap, work)
+            if cache:
+                save_manifest(work, args.num_frames, fps, args.frame / fps, bool(audio))
+                os.rename(work, cache)
+                shutil.copyfile(os.path.join(cache, "journey.json"), os.path.join(args.out_dir, "journey.json"))
+            else:
+                os.replace(os.path.join(work, "journey.json"), os.path.join(args.out_dir, "journey.json"))
+            if args.num_frames > 1:
+                out_mp4 = args.output or os.path.join(args.out_dir, "output.mp4")
+                with T("mux video + audio"):
+                    if cache:
+                        encode_cache(cache, out_mp4)
+                    else:
+                        mux_frames_with_audio(
+                            os.path.join(work, "frame_%05d.png"), audio, out_mp4,
+                            fps=fps, audio_offset_s=args.frame / fps,
+                        )
+                print(f"\nSaved video: {out_mp4}")
             return result
     finally:
         cap.release()
@@ -255,18 +279,7 @@ def _render_grid(args, T, cap, frames_dir):
                   f"MATCH={res['accuracy']*100:.2f}% | IoU={res['iou']*100:.2f}% | "
                   f"provinces={len(provs)} ({', '.join(provs[:4])})")
 
-    if args.num_frames > 1:
-        out_mp4 = args.output or os.path.join(args.out_dir, "output.mp4")
-        with T("mux video + audio"):
-            mux_frames_with_audio(
-                os.path.join(frames_dir, "frame_%05d.png"),
-                None if args.no_audio else audio_path,
-                out_mp4,
-                fps=fps,
-                audio_offset_s=args.frame / fps,
-            )
-        print(f"\nSaved video: {out_mp4}")
-    return last_res
+    return last_res, fps, audio_path
 
 
 def main(argv=None, progress=None):
@@ -291,10 +304,13 @@ def main(argv=None, progress=None):
     p.add_argument("--title", default="", help="Optional top title (empty by default)")
     p.add_argument("--out-dir", default=os.path.join(BASE_DIR, "output"))
     p.add_argument("--output", default=None)
+    p.add_argument("--frame-cache", help="New directory to retain completed video frames before encoding")
     args = p.parse_args(argv)
     args.progress = progress
     if args.frame < 0 or args.num_frames < 1:
         p.error("Frame must be non-negative and num-frames must be positive")
+    if args.frame_cache and (args.mode != "grid" or args.num_frames < 2):
+        p.error("--frame-cache requires grid mode with at least two frames")
     if args.mode == "single" and (args.country.upper() != "VNM" or args.num_frames != 1):
         p.error("Single mode supports one VNM frame only")
 

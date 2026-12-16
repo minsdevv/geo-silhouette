@@ -115,3 +115,30 @@ python -m unittest discover -s tests -v
 ## License
 
 MIT
+
+### Re-export without rendering the maps again
+
+In the local web app, turn on **Keep rendered frames for re-export** before creating
+a video. When all its PNGs are ready, the app saves them with the original FPS and
+(optional) extracted audio **before** encoding the MP4. Select a clip under
+**Saved frames → Re-export MP4** to rebuild the video, even after restarting the
+app or after an encoding failure. Re-export needs FFmpeg but no tile downloads
+or GPU. Changing the map, title or other visual settings still requires a render.
+
+The cache lives in `~/.geo-silhouette/frames` by default; set
+`GEO_FRAME_CACHE_DIR` to change its location. PNG sequences can take substantial
+disk space. Keep only the cache subfolders you still need.
+
+For local CLI renders, add `--frame-cache /path/to/new-cache` to a multi-frame
+grid render. To export a saved cache or an older folder of contiguous
+`frame_00000.png` files:
+
+```bash
+python frame_cache.py /path/to/saved-cache recovered.mp4
+python frame_cache.py /path/to/old-pngs recovered.mp4 --fps 30
+```
+
+The legacy PNG-only mode requires the actual frame rate and exports without
+audio. Existing versions used temporary folders for rendered PNGs. If those
+frames are gone, the satellite-tile cache alone cannot reconstruct the finished
+video.

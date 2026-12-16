@@ -1,7 +1,9 @@
 const $ = selector => document.querySelector(selector)
 const form = $('form'), file = form.elements.video, video = $('video')
 const note = $('#status'), bar = $('progress'), link = $('a')
+const cacheControls = $('#cache-controls'), cacheList = $('#frame-cache')
 let source
+let caches = []
 
 function show(url, caption, image = false) {
   video.pause()
@@ -39,19 +41,32 @@ file.onchange = () => {
   }
 }
 
-form.onsubmit = async event => {
-  event.preventDefault()
-  const data = new FormData(form)
-  const image = event.submitter.value === 'image'
-  data.set('kind', event.submitter.value)
-  $('fieldset').disabled = true
+async function refreshCaches() {
+  const res = await fetch('/frame-caches')
+  if (!res.ok) return
+  caches = (await res.json()).caches
+  updateCacheOptions()
+}
+
+function updateCacheOptions() {
+  const selected = cacheList.value
+  cacheList.replaceChildren(...caches.map(({key, created, count, fps}) => {
+    const date = new Date(created).toLocaleString(language.value)
+    return new Option(date + ' · ' + count + ' ' + t('frameUnit') + ' · ' + Number(fps.toFixed(2)) + ' fps', key)
+  }))
+  if (caches.some(item => item.key === selected)) cacheList.value = selected
+  cacheControls.hidden = !caches.length
+}
+
+async function runJob(url, data, image, label) {
+  for (const fieldset of form.querySelectorAll('fieldset')) fieldset.disabled = true
   video.pause()
   note.className = ''
-  setText(note, 'reading')
+  setText(note, label)
   bar.hidden = false
   bar.removeAttribute('value')
   try {
-    const response = await fetch('/jobs', {method:'POST', headers:{'X-Studio':'local'}, body:data})
+    const response = await fetch(url, {method:'POST', headers:{'X-Studio':'local'}, body:data})
     const job = await response.json()
     if (!response.ok) throw Error(job.error || 'range')
     const path = '/jobs/' + job.key
@@ -73,14 +88,27 @@ form.onsubmit = async event => {
     note.className = 'error'
     setText(note, Object.hasOwn(messages.en, error.message) ? error.message : 'network')
   } finally {
-    $('fieldset').disabled = false
+    for (const fieldset of form.querySelectorAll('fieldset')) fieldset.disabled = false
     bar.hidden = true
+    refreshCaches().catch(() => {})
   }
+}
+
+form.onsubmit = event => {
+  event.preventDefault()
+  const data = new FormData(form)
+  const kind = event.submitter.value
+  data.set('kind', kind)
+  runJob('/jobs', data, kind === 'image', 'reading')
+}
+
+$('#export-cache').onclick = () => {
+  if (cacheList.value) runJob('/frame-caches/' + cacheList.value + '/export', undefined, false, 'encoding')
 }
 
 const language = $('#language')
 let duration = null
-const t = key => messages[language.value][key]
+const t = key => messages[language.value][key] ?? messages.en[key]
 function setText(element, key, suffix = '') {
   element.dataset.text = key
   element.dataset.suffix = suffix
@@ -108,6 +136,7 @@ function translate() {
   })
   form.elements.title.placeholder = t('placeholder')
   $('img').alt = t('preview')
+  updateCacheOptions()
   if (file.validity.customError) file.setCustomValidity(t('limit'))
 }
 
@@ -123,3 +152,4 @@ language.onchange = () => {
   try { localStorage.setItem('geo-language', language.value) } catch {}
 }
 translate()
+refreshCaches().catch(() => {})

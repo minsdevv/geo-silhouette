@@ -1,5 +1,7 @@
 """Local browser interface for Geo-Silhouette."""
 import math
+import os
+import re
 import tempfile
 import threading
 import webbrowser
@@ -9,6 +11,7 @@ from uuid import uuid4
 import cv2
 from flask import Flask, abort, request, send_file
 
+from frame_cache import encode_cache, read_manifest
 from main import main
 
 app = Flask(__name__)
@@ -17,6 +20,9 @@ root = Path(__file__).resolve().parent
 workspace = tempfile.TemporaryDirectory(prefix="geo-studio-")
 jobs = {}
 busy = threading.Lock()
+CACHE_DIR = Path(os.environ.get("GEO_FRAME_CACHE_DIR") or Path.home() / ".geo-silhouette" / "frames")
+PORT = 7865
+KEY = re.compile(r"[0-9a-f]{32}")
 
 
 @app.get("/")
@@ -47,6 +53,62 @@ def render(key, args):
     finally:
         (Path(workspace.name) / key / "input.mp4").unlink(missing_ok=True)
         busy.release()
+
+
+def cache_path(key):
+    if not KEY.fullmatch(key):
+        abort(404)
+    folder = CACHE_DIR / key
+    if folder.is_symlink() or not folder.is_dir():
+        abort(404)
+    return folder
+
+
+@app.get("/frame-caches")
+def frame_caches():
+    caches = []
+    if CACHE_DIR.is_dir():
+        for folder in CACHE_DIR.iterdir():
+            if not KEY.fullmatch(folder.name) or folder.is_symlink():
+                continue
+            try:
+                data = read_manifest(folder)
+            except (OSError, ValueError):
+                continue
+            caches.append({"key": folder.name, **{k: data[k] for k in ("created", "count", "fps")}})
+    return {"caches": sorted(caches, key=lambda entry: entry["created"], reverse=True)}
+
+
+def encode_job(key, cache, output):
+    try:
+        encode_cache(cache, output)
+        jobs[key] = {"ready": True}
+    except (ValueError, OSError, RuntimeError):
+        app.logger.exception("Cached video export failed")
+        jobs[key] = {"error": "cacheFailed"}
+    finally:
+        busy.release()
+
+
+@app.post("/frame-caches/<cache_key>/export")
+def export_cache(cache_key):
+    if request.headers.get("X-Studio") != "local":
+        abort(403)
+    cache = cache_path(cache_key)
+    if not busy.acquire(False):
+        return {"error": "busy"}, 409
+    started = False
+    try:
+        key = uuid4().hex
+        folder = Path(workspace.name) / key
+        folder.mkdir()
+        jobs[key] = {"message": "encoding"}
+        threading.Thread(target=encode_job, args=(key, cache, folder / "output.mp4")).start()
+        started = True
+        return {"key": key}
+    finally:
+        if not started:
+            busy.release()
 
 
 @app.post("/jobs")
@@ -84,6 +146,8 @@ def create():
         args = ["--video", str(source), "--out-dir", str(folder), "--country", country,
                 "--binarize", mode, "--frame", str(first), "--num-frames", str(frames),
                 "--title=" + data.get("title", "")[:32]]
+        if "keep_frames" in data and frames > 1:
+            args.extend(["--frame-cache", str(CACHE_DIR / key)])
         if "sound" not in data:
             args.append("--no-audio")
         jobs[key] = {"message": "prepare", "percent": 0}
@@ -111,5 +175,5 @@ def result(key):
 
 
 if __name__ == "__main__":
-    threading.Timer(1, webbrowser.open, ["http://127.0.0.1:7860"]).start()
-    app.run(port=7865)
+    threading.Timer(1, webbrowser.open, [f"http://127.0.0.1:{PORT}"]).start()
+    app.run(port=PORT)
